@@ -142,21 +142,24 @@ function clipToCanvas(data, width, height, left, top, canvasW, canvasH) {
   return { data: out, width: cw, height: ch, left: x0, top: y0 }
 }
 
-// Seedream refuses an image under 262,144 pixels (512 x 512) outright:
-// "expected the pixel to be at least 262144px". Small uploads are enlarged to
-// just past it; the plugins place the result by doc/base, so the layers still
-// land at the original size.
+// Seedream refuses an image under 262,144 pixels (512 x 512) or under 200 px on
+// either side. Small uploads and narrow banners are enlarged to just past both;
+// the plugins place the result by doc/base, so layers still land at the original size.
 const MIN_UPLOAD_PIXELS = 262144
+const MIN_UPLOAD_EDGE = 200
 
 /**
  * Factor an image is scaled by before upload: at most maxUp (1 = never
  * enlarge just for detail), the long edge within maxEdge, and always enough
- * pixels for the model. The 1% margin keeps rounding from landing a pixel short.
+ * pixels and minimum edge length for the model. The 1% margin keeps rounding
+ * from landing a pixel short.
  */
 function uploadScale(w, h, { maxEdge = 2048, maxUp = 1 } = {}) {
   const cap = maxEdge / Math.max(w, h)
   let k = Math.min(maxUp, cap)
-  if (w * h * k * k < MIN_UPLOAD_PIXELS) k = Math.min(cap, Math.sqrt(MIN_UPLOAD_PIXELS / (w * h)) * 1.01)
+  if (w * h * k * k < MIN_UPLOAD_PIXELS) k = Math.min(cap, Math.max(k, Math.sqrt(MIN_UPLOAD_PIXELS / (w * h)) * 1.01))
+  const short = Math.min(w, h)
+  if (short > 0 && short * k < MIN_UPLOAD_EDGE) k = Math.min(cap, Math.max(k, (MIN_UPLOAD_EDGE / short) * 1.01))
   return k
 }
 
@@ -167,4 +170,4 @@ function uploadSize(docW, docH, maxEdge = 2048) {
   return { width: Math.round(docW * k), height: Math.round(docH * k) }
 }
 
-module.exports = { planPlacement, resizeRGBA, clipToCanvas, uploadSize, uploadScale, MIN_UPLOAD_PIXELS }
+module.exports = { planPlacement, resizeRGBA, clipToCanvas, uploadSize, uploadScale, MIN_UPLOAD_PIXELS, MIN_UPLOAD_EDGE }

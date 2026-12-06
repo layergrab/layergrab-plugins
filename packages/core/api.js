@@ -107,12 +107,46 @@ function parseResult(data) {
   return { base: { url: base.url }, layers }
 }
 
-async function pollTask({ apiKey, taskId, onTick, signal }) {
+/**
+ * Edit one layer: an RGBA PNG plus an instruction, with `background:
+ * "transparent"` so the output is an RGBA PNG of the same size (the adapter's
+ * 2026-09-27 test: RGBA in → RGBA out, size follows the input, billed as one
+ * image). Used by the canvas editor's layer.edit job.
+ */
+async function createEditTask({ apiKey, imageUrl, imageDataUrl, prompt }) {
+  const instruction = String(prompt || '').trim().replace(/[.\s]+$/, '')
+  if (!instruction) throw new ApiError('Say what to change.')
+  const body = {
+    model: MODEL,
+    image: imageUrl || imageDataUrl,
+    background: 'transparent',
+    prompt: `${instruction}. Keep the transparent background, the same framing and the same size; change only what the instruction says.`,
+  }
+  const res = await fetch(API_BASE, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const json = await readJson(res)
+  const code = typeof json.code === 'number' ? json.code : res.status
+  if (!res.ok || code !== 200) throw new ApiError(describeFailure(res.ok ? code : res.status, json), code)
+  const taskId = json.data && (json.data.taskId || json.data.task_id)
+  if (!taskId) throw new ApiError('The API did not return a task id.')
+  return taskId
+}
+
+/**
+ * Poll until a task finishes; returns its raw `data`. `timeoutMs` defaults to
+ * the plugins' 6 minutes; the runner passes its own, longer ceiling. A timeout
+ * error carries `timeout: true` — the upstream task is still running and gets
+ * billed when it finishes, so resubmitting it would pay twice.
+ */
+async function pollRaw({ apiKey, taskId, onTick, signal, what, timeoutMs = POLL_TIMEOUT_MS }) {
   const started = Date.now()
   for (;;) {
     if (signal && signal.aborted) throw new ApiError('Cancelled.')
-    if (Date.now() - started > POLL_TIMEOUT_MS) {
-      throw new ApiError('The split is taking unusually long. Try again in a minute.')
+    if (Date.now() - started > timeoutMs) {
+      throw Object.assign(new ApiError(`The ${what || 'split'} is taking unusually long. Try again in a minute.`), { timeout: true })
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS))
 
@@ -131,11 +165,27 @@ async function pollTask({ apiKey, taskId, onTick, signal }) {
     const data = json.data || {}
     const state = String(data.state || data.status || '').toLowerCase()
     if (onTick) onTick(Date.now() - started, state)
-    if (/success|completed/.test(state)) return parseResult(data)
+    if (/success|completed/.test(state)) return data
     if (/fail|error/.test(state)) {
-      throw new ApiError(describeFailure(200, { msg: data.failMsg || data.error || data.msg || 'The split failed.' }))
+      throw new ApiError(describeFailure(200, { msg: data.failMsg || data.error || data.msg || `The ${what || 'split'} failed.` }))
     }
   }
 }
 
-module.exports = { createSplitTask, pollTask, parseResult, buildPrompt, ApiError, MODEL }
+async function pollTask(o) {
+  return parseResult(await pollRaw(o))
+}
+
+/** A finished single-image task (an edit) → { url }. */
+function parseImage(data) {
+  const urls = Array.isArray(data.resultUrls) ? data.resultUrls : []
+  const url = urls[0] || (JSON.stringify(data).match(/https:\/\/[^"\\]+\.(?:png|webp)(?:\?[^"\\]*)?/i) || [])[0]
+  if (!url) throw new ApiError('The edit came back without an image.')
+  return { url }
+}
+
+async function pollImageTask(o) {
+  return parseImage(await pollRaw({ ...o, what: 'edit' }))
+}
+
+module.exports = { createSplitTask, createEditTask, pollTask, pollImageTask, parseResult, parseImage, buildPrompt, ApiError, MODEL }

@@ -12,8 +12,9 @@
     "allowedDomains": [
       "https://api.layergrab.com",
       "https://*.r2.cloudflarestorage.com",
-      "https://r2.apimodels.app"
+      "https://r2.apimodels.app",
+      "https://*.googleusercontent.com"
     ],
-    "reasoning": "Signs in to the user's LayerGrab account, uploads the selected image for splitting, and downloads the resulting layers (LayerGrab's file storage and its AI model's image storage)."
+    "reasoning": "Signs in to the user's LayerGrab account, uploads the selected image for splitting, downloads the resulting layers (LayerGrab's file storage and its AI model's image storage), and shows the account's Google profile picture."
   }
 }

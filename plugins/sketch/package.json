@@ -1,7 +1,7 @@
 {
   "name": "layergrab-sketch",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.1.1",
   "packageManager": "pnpm@10.12.1",
   "skpm": {
     "name": "LayerGrab",
@@ -24,7 +24,8 @@
   },
   "dependencies": {
     "@babel/runtime": "^7.23.9",
-    "@skpm/timers": "^0.2.1"
+    "@skpm/timers": "^0.2.1",
+    "sketch-module-web-view": "^3.5.3"
   },
   "description": "Split any image into editable, named layers with AI, right in Sketch."
 }

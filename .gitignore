@@ -4,3 +4,4 @@ plugins/figma/code.js
 .DS_Store
 plugins/sketch/layergrab.sketchplugin/
 plugins/sketch/pnpm-lock.yaml
+packages/mcp/lib/hub.js

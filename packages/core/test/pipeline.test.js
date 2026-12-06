@@ -7,7 +7,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { buildPixelLayers } = require('../pipeline.js')
-const { parseResult } = require('../api.js')
+const { parseResult, parseImage } = require('../api.js')
 const { decodeImage } = require('../decode.js')
 
 const FIX = path.join(__dirname, 'fixtures', 'poster')
@@ -59,4 +59,9 @@ test('stacked layers reproduce the original poster', { skip: !fs.existsSync(FIX)
     }
     fs.writeFileSync(process.env.WRITE_PREVIEW, Buffer.from(UPNG.encode([rgba.buffer], doc.width, doc.height, 0)))
   }
+})
+
+test('parseImage: an edit task returns its first result url', () => {
+  assert.equal(parseImage({ resultUrls: ['https://r2.apimodels.app/images/t1.png', 'https://r2.apimodels.app/images/t1-1.png'] }).url, 'https://r2.apimodels.app/images/t1.png')
+  assert.throws(() => parseImage({ resultUrls: [] }), /without an image/)
 })

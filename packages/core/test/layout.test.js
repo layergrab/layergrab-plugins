@@ -74,4 +74,7 @@ test('uploadScale: 2x for detail, more only when the minimum needs it, never pas
   assert.ok(k > 5 && 100 * k * 100 * k >= MIN_UPLOAD_PIXELS)
   assert.equal(uploadScale(4000, 40, { maxEdge: 2048 }), 2048 / 4000)
   assert.equal(uploadScale(1000, 1000), 1)
+  // Narrow banner with >262,144 px overall but short edge under 200 px (1400 x 141 = 197,400 px; 1900 x 141 = 267,900 px)
+  const narrow = uploadSize(1400, 141, 2048)
+  assert.ok(narrow.height >= 200 && narrow.width <= 2048, `${narrow.width} x ${narrow.height}`)
 })

@@ -59,16 +59,24 @@ main { padding: 0 12px 16px; }
 
 .avatar { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--primary); color: #fff; font-weight: 600; font-size: 13px; overflow: hidden; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.menu { position: absolute; right: 12px; top: 50px; width: 240px; background: var(--card); border-radius: 14px; padding: 6px; box-shadow: 0 12px 40px rgba(22, 19, 31, 0.14); }
-.menu-who { padding: 8px 10px; margin: 0; }
-.menu-who b, .menu-who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.menu-who span { color: var(--muted); font-size: 12px; }
-.menu button { display: block; width: 100%; text-align: left; border: 0; background: none; font: inherit; padding: 9px 10px; border-radius: 8px; cursor: pointer; color: var(--ink); }
-.menu button:hover { background: var(--softer); }
+.top-credits { font-weight: 600; font-size: 14px; }
 
-.balance { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.balance p { margin: 0; }
-.big { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+/* One layer | All layers, the chosen one in the primary colour (same switch as the Photoshop and Figma panels) */
+.seg { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--softer); }
+.seg button { flex: 1; height: 34px; border: 0; border-radius: 9px; background: none; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; }
+.seg button.on { background: var(--primary); color: #fff; }
+.mode { margin-bottom: 10px; }
+.mode .seg { background: var(--card); }
+.mode-note { margin: 8px 4px 0; }
+#hint { min-height: 96px; }
+
+/* Buy credits (primary-colour text) and Sign out sit at the bottom of the panel */
+#home:not(.hidden) { display: flex; flex-direction: column; min-height: calc(100vh - 72px); }
+.foot { display: flex; justify-content: space-between; margin-top: auto; padding: 8px 4px 0; }
+.link-btn { border: 0; background: none; font: inherit; font-weight: 600; color: var(--muted); padding: 6px 4px; cursor: pointer; }
+.link-btn:hover { color: var(--ink); }
+.link-btn.brand-text { color: var(--primary); }
+.link-btn.brand-text:hover { color: var(--primary-strong); }
 
 .drop { display: flex; align-items: center; justify-content: center; min-height: 170px; border-radius: 14px; background: var(--softer); cursor: pointer; text-align: center; padding: 16px; transition: background 0.15s; overflow: hidden; }
 .drop:hover, .drop.over { background: var(--soft); }

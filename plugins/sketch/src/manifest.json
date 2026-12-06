@@ -7,7 +7,7 @@
     {
       "name": "LayerGrab",
       "identifier": "layergrab.split",
-      "script": "./split.js",
+      "script": "./panel-main.js",
       "shortcut": "ctrl shift l"
     }
   ],

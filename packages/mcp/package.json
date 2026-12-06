@@ -1,0 +1,38 @@
+{
+  "name": "@layergrab/mcp",
+  "mcpName": "com.layergrab/mcp",
+  "version": "0.1.0",
+  "description": "Official LayerGrab Model Context Protocol (MCP) server — split flat PNG/JPG images into named transparent layers over a filled background inside Claude Desktop, Cursor and Windsurf.",
+  "license": "MIT",
+  "homepage": "https://layergrab.com/ai-info",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/layergrab/layergrab-plugins.git",
+    "directory": "packages/mcp"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "layergrab",
+    "image-to-layers",
+    "layered-psd",
+    "ai-design",
+    "claude",
+    "cursor"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "layergrab-mcp": "./bin/cli.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "lib/hub.js",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

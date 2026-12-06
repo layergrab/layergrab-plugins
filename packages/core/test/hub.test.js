@@ -122,7 +122,8 @@ test('split: upload, job, polling and the result shape', async () => {
   const files = JSON.parse(calls.find((c) => c.path === '/files').body)
   assert.deepEqual(files, { purpose: 'layer_source', mime: 'image/png', size_bytes: 3, filename: 'Poster.final.png' })
   const jobCall = calls.find((c) => c.path === '/jobs')
-  assert.deepEqual(JSON.parse(jobCall.body), { type: 'layer.split', input: { file_id: 'src', prompt: 'only the text' } })
+  // the account's free split is tried first; this fake hub accepts it
+  assert.deepEqual(JSON.parse(jobCall.body), { type: 'layer.split.free', input: { file_id: 'src', prompt: 'only the text' } })
   assert.ok(jobCall.headers['Idempotency-Key'])
   assert.deepEqual(phases, ['uploading', 'queued', 'splitting'])
   assert.equal(r.charged, 20)
@@ -134,6 +135,23 @@ test('split: upload, job, polling and the result shape', async () => {
       ['Price Tag', 2, [10, 20, 110, 70]],
     ],
   )
+})
+
+test('split: once the free split is used, the split runs on credits', async () => {
+  const calls = fakeHub({
+    'POST /files': [201, { file_id: 'src', upload: { method: 'PUT', url: 'https://r2/upload', headers: {} } }],
+    'POST /files/src/complete': [200, {}],
+    'POST /jobs': (init) =>
+      JSON.parse(init.body).type === 'layer.split.free'
+        ? [409, { code: 'jobs.limit_reached', params: { type: 'layer.split.free', max: 1 } }]
+        : [201, job({ status: 'failed', error: { code: 'too_complex' } })],
+  })
+  await assert.rejects(
+    hub.split({ key: 'k', bytes: new Uint8Array([1]), mime: 'image/png', filename: 'a.png', putBytes: async () => {} }),
+    /complex/i,
+  )
+  const types = calls.filter((c) => c.path === '/jobs').map((c) => JSON.parse(c.body).type)
+  assert.deepEqual(types, ['layer.split.free', 'layer.split'])
 })
 
 test('split: out of credits is recognisable', async () => {
@@ -259,4 +277,117 @@ test('helpers: base64 decoding and redaction', () => {
   assert.deepEqual(Array.from(hub.base64ToBytes('TWFu')), [77, 97, 110])
   assert.equal(hub.redact('key sk_test_u_abcdefghij failed'), 'key sk_•••• failed')
   assert.equal(hub.pricingUrl('figma'), 'https://layergrab.com/pricing?from=figma')
+})
+
+// 2026-11-01: the plugin gave up at 8 minutes while the hub's second attempt finished at ~12 and
+// was charged. Past the ceiling the job must be cancelled (credits released), or delivered if it
+// finished in the meantime.
+function slowClock() {
+  const realNow = Date.now
+  let skew = 0
+  Date.now = () => realNow() + skew
+  return { jump: (ms) => (skew += ms), restore: () => (Date.now = realNow) }
+}
+
+const slowSplitRoutes = (over) => ({
+  'POST /files': [201, { file_id: 'src', upload: { url: 'https://r2/upload' } }],
+  'POST /files/src/complete': [200, {}],
+  'POST /jobs': [201, job()],
+  ...over,
+})
+
+test('split: past the ceiling the job is cancelled and nothing is charged', async () => {
+  const clock = slowClock()
+  try {
+    const calls = fakeHub(
+      slowSplitRoutes({
+        'GET /jobs/job1': () => (clock.jump(hub.MAX_SPLIT_MS), [200, job({ status: 'running' })]),
+        'POST /jobs/job1/cancel': [200, job({ status: 'canceled', error: { code: 'canceled' } })],
+      }),
+    )
+    const e = await hub.split({ key: 'k', bytes: new Uint8Array(1), mime: 'image/png', putBytes: async () => {} }).catch((x) => x)
+    assert.ok(!(e instanceof hub.CancelledError), 'a timeout is not a user cancel')
+    assert.match(e.message, /No credits were taken/)
+    assert.ok(calls.some((c) => c.method === 'POST' && c.path === '/jobs/job1/cancel'))
+  } finally {
+    clock.restore()
+  }
+})
+
+test('split: a split that finished just as the ceiling hit is delivered, not dropped', async () => {
+  const clock = slowClock()
+  try {
+    let polls = 0
+    const finished = job({
+      status: 'succeeded',
+      output: { base: { file_id: 'fb', width: 100, height: 50 }, layers: [{ file_id: 'f1', name: 'Logo', z_index: 1, bbox: { x: 1, y: 2, width: 3, height: 4 } }], charged: 10 },
+      outputs: [{ file_id: 'fb', url: 'https://r2/base.jpg' }, { file_id: 'f1', url: 'https://r2/1.png' }],
+    })
+    fakeHub(
+      slowSplitRoutes({
+        // first poll: still running, and the clock passes the ceiling; the re-read after the cancel has the files
+        'GET /jobs/job1': () => (++polls === 1 ? (clock.jump(hub.MAX_SPLIT_MS), [200, job({ status: 'running' })]) : [200, finished]),
+        // the cancel answer has the final status but no file urls
+        'POST /jobs/job1/cancel': [200, job({ status: 'succeeded', output: finished.output, outputs: [] })],
+      }),
+    )
+    const r = await hub.split({ key: 'k', bytes: new Uint8Array(1), mime: 'image/png', putBytes: async () => {} })
+    assert.equal(r.charged, 10)
+    assert.deepEqual(r.layers.map((l) => [l.name, l.url]), [['Logo', 'https://r2/1.png']])
+  } finally {
+    clock.restore()
+  }
+})
+
+test('split: when the cancel cannot be confirmed, the message does not promise a refund', async () => {
+  const clock = slowClock()
+  try {
+    fakeHub(
+      slowSplitRoutes({
+        'GET /jobs/job1': () => (clock.jump(hub.MAX_SPLIT_MS), [200, job({ status: 'running' })]),
+        'POST /jobs/job1/cancel': [503, { code: 'server.unavailable' }],
+      }),
+    )
+    const e = await hub.split({ key: 'k', bytes: new Uint8Array(1), mime: 'image/png', putBytes: async () => {} }).catch((x) => x)
+    assert.match(e.message, /account\/usage/)
+    assert.doesNotMatch(e.message, /No credits were taken/)
+  } finally {
+    clock.restore()
+  }
+})
+
+test('waiting status: elapsed time in minutes, slow note after two minutes', () => {
+  assert.equal(hub.formatElapsed(45000), '45s')
+  assert.equal(hub.formatElapsed(185000), '3m 05s')
+  assert.equal(hub.waitNote(60000, 'Usually about a minute.'), 'Usually about a minute.')
+  assert.match(hub.waitNote(hub.SLOW_AFTER_MS + 1000, 'Usually about a minute.'), /slower than usual/)
+  // the plugins wait at least as long as the hub's two runner attempts (2 x 6 min plus overhead)
+  assert.ok(hub.MAX_SPLIT_MS >= 13 * 60 * 1000)
+})
+
+test('uploadTypeOf: real PNG and JPEG by their first bytes; WebP, GIF and short files are neither', () => {
+  const ascii = (s) => [...s].map((c) => c.charCodeAt(0))
+  const u = (...b) => hub.uploadTypeOf(new Uint8Array(b))
+  assert.equal(u(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0), 'image/png')
+  assert.equal(u(0xff, 0xd8, 0xff, 0xe0), 'image/jpeg')
+  assert.equal(u(...ascii('RIFF'), 1, 2, 3, 4, ...ascii('WEBP')), null)
+  assert.equal(u(...ascii('GIF89a')), null)
+  assert.equal(u(0x89, 0x50, 0x4e, 0x47), null)
+  assert.equal(u(), null)
+})
+
+test('oneLayerHint asks for only the named element', () => {
+  const { oneLayerHint } = require('../hub.js')
+  assert.equal(oneLayerHint('the red badge'), 'Separate only the red badge onto one single layer, without splitting it into parts. Leave everything else where it is.')
+  assert.equal(oneLayerHint('  Only the logo.  '), 'Separate only the logo onto one single layer, without splitting it into parts. Leave everything else where it is.')
+  assert.equal(oneLayerHint('extract the coffee cup'), 'Separate only the coffee cup onto one single layer, without splitting it into parts. Leave everything else where it is.')
+  assert.equal(oneLayerHint('Please separate only the girl'), 'Separate only the girl onto one single layer, without splitting it into parts. Leave everything else where it is.')
+  assert.equal(oneLayerHint('   '), '')
+  assert.equal(oneLayerHint(undefined), '')
+  assert.equal(hub.ONE_LAYER_DEFAULT, 'The main subject')
+  assert.equal(hub.isAllLayersRequest('all layers'), true)
+  assert.equal(hub.isAllLayersRequest('separa tudo'), true)
+  assert.equal(hub.isAllLayersRequest('全部图层'), true)
+  assert.equal(hub.isAllLayersRequest('the main subject'), false)
+  assert.equal(hub.isAllLayersRequest('all text'), false)
 })

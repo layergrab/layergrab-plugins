@@ -18,8 +18,11 @@ const DISCONNECTED = 'You were signed out from layergrab.com. Log in again to ke
 const SCREENS = ['loading', 'signedOut', 'connecting', 'home', 'work', 'result', 'failed']
 function show(id) {
   SCREENS.forEach((s) => $(s).classList.toggle('hidden', s !== id))
-  $('menuBtn').classList.toggle('hidden', !account || id === 'signedOut' || id === 'connecting')
-  closeMenu()
+  // Signed in: avatar left, balance right; otherwise the LayerGrab name
+  const connected = Boolean(account) && id !== 'signedOut' && id !== 'connecting'
+  $('brand').classList.toggle('hidden', connected)
+  $('avatarBtn').classList.toggle('hidden', !connected)
+  $('topCredits').classList.toggle('hidden', !connected)
 }
 
 function note(id, text, bad) {
@@ -47,10 +50,8 @@ let account = null
 
 function renderAccount() {
   if (!account) return
-  $('credits').textContent = account.credits.toLocaleString('en-US')
-  $('creditsSub').textContent = `about ${hub.layersFor(account)} layers`
-  $('menuName').textContent = account.name
-  $('menuEmail').textContent = account.email
+  $('topCredits').textContent = `${account.credits.toLocaleString('en-US')} credits`
+  $('avatarBtn').title = account.email ? `${account.email} · open layergrab.com` : 'Open layergrab.com'
   const av = $('avatarSm')
   av.textContent = (account.name || account.email || '?').trim().charAt(0).toUpperCase()
   if (account.avatarUrl) {
@@ -224,16 +225,24 @@ async function capture() {
 // The model takes PNG or JPEG from 262,144 pixels up to 4096 px on the long
 // edge. Anything else, smaller or larger, is redrawn (a small image enlarged
 // to just past the minimum): PNG when it has transparency, otherwise JPEG 0.92.
+// The format comes from the first bytes: a dropped file's type only follows
+// its extension, so a WebP named .png must be redrawn, not sent as is.
 async function prepare(blob) {
   const bitmap = await createImageBitmap(blob).catch(() => null)
   if (!bitmap) throw new Error('This image could not be read. Try a PNG or JPG.')
+  const real = hub.uploadTypeOf(new Uint8Array(await blob.slice(0, 16).arrayBuffer()))
   const long = Math.max(bitmap.width, bitmap.height)
+  const short = Math.min(bitmap.width, bitmap.height)
   const pixels = bitmap.width * bitmap.height
-  if (long <= MAX_EDGE && pixels >= MIN_PIXELS && (blob.type === 'image/png' || blob.type === 'image/jpeg') && blob.size <= MAX_BYTES) {
+  if (long <= MAX_EDGE && short >= 200 && pixels >= MIN_PIXELS && real && blob.size <= MAX_BYTES) {
     bitmap.close()
-    return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type }
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: real }
   }
-  const scale = Math.min(MAX_EDGE / long, Math.max(1, Math.sqrt(MIN_PIXELS / pixels) * 1.01))
+  const scale = Math.min(MAX_EDGE / long, Math.max(1, Math.sqrt(MIN_PIXELS / pixels) * 1.01, (200 / short) * 1.01))
+  if (Math.round(short * scale) < 200) {
+    bitmap.close()
+    throw new Error('This image is too narrow or too small to split. Each side needs to be at least 200 px.')
+  }
   const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale))
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.imageSmoothingQuality = 'high'
@@ -249,10 +258,50 @@ async function prepare(blob) {
 
 // ---------- splitting ----------
 
+// ---------- mode ----------
+// One layer | All layers (owner 2026-11-13, the same switch as the Photoshop and Figma panels). One layer: the box names
+// the one element to split out and the extension asks for only that (packages/core/hub.js oneLayerHint); All layers:
+// the whole image, the box an optional instruction. The note says what each mode does, so the added rule is never hidden.
+
+const MODE_KEY = 'layergrab-mode'
+const MODES = {
+  one: { note: 'Only the element you describe comes off, with the gap behind it filled in.', placeholder: 'Just describe what element you want to split' },
+  all: { note: 'Every element goes on its own layer.', placeholder: 'Optional: what to separate. Leave empty to split everything.' },
+}
+let mode = 'one'
+function setMode(next, save = true) {
+  mode = MODES[next] ? next : 'one'
+  for (const [id, m] of [['modeOne', 'one'], ['modeAll', 'all']]) {
+    $(id).classList.toggle('on', mode === m)
+    $(id).setAttribute('aria-checked', String(mode === m))
+  }
+  $('modeNote').textContent = MODES[mode].note
+  $('hint').placeholder = MODES[mode].placeholder
+  if (mode === 'one' && !$('hint').value.trim()) $('hint').value = hub.ONE_LAYER_DEFAULT
+  else if (mode === 'all' && $('hint').value.trim() === hub.ONE_LAYER_DEFAULT) $('hint').value = ''
+  if (save) chrome.storage.local.set({ [MODE_KEY]: mode })
+}
+$('modeOne').onclick = () => setMode('one')
+$('modeAll').onclick = () => setMode('all')
+$('hint').value = hub.ONE_LAYER_DEFAULT
+chrome.storage.local.get(MODE_KEY).then((s) => s[MODE_KEY] && setMode(s[MODE_KEY], false))
+
 let splitController = null
 
 async function split() {
   if (!picked) return
+  if (mode === 'one' && hub.isAllLayersRequest($('hint').value)) {
+    note('homeNote', 'One layer extracts a single element (for example, "the logo"). Name one element, or switch to All layers.', true)
+    $('hint').focus()
+    return
+  }
+  const hint = mode === 'one' ? hub.oneLayerHint($('hint').value) : $('hint').value
+  if (mode === 'one' && !hint) {
+    note('homeNote', 'Describe the element you want, for example "the red badge" or "the girl".', true)
+    $('hint').focus()
+    return
+  }
+  note('homeNote', '')
   const key = await getKey()
   if (!key) return signedOut()
   splitController = new AbortController()
@@ -271,13 +320,13 @@ async function split() {
       bytes,
       mime,
       filename: picked.name,
-      hint: $('hint').value,
+      hint,
       signal,
       onStatus: ({ phase, elapsedMs }) => {
-        const s = Math.round(elapsedMs / 1000)
+        const t = hub.formatElapsed(elapsedMs)
         if (phase === 'uploading') status('Uploading…', 'Sending the image to LayerGrab')
-        else if (phase === 'queued') status(`Waiting for the AI model… ${s}s`, 'Usually about a minute in total. You can keep browsing.')
-        else status(`Splitting into layers… ${s}s`, 'Usually about a minute. You can keep browsing; keep this panel open.')
+        else if (phase === 'queued') status(`Waiting for the AI model… ${t}`, hub.waitNote(elapsedMs, 'Usually about a minute in total. You can keep browsing.'))
+        else status(`Splitting into layers… ${t}`, hub.waitNote(elapsedMs, 'Usually about a minute. You can keep browsing; keep this panel open.'))
       },
     })
     if (result.locked) showLocked(result, picked)
@@ -528,21 +577,9 @@ async function copyLayer(l) {
   }
 }
 
-// ---------- menu ----------
+// ---------- account links ----------
 
-function closeMenu() {
-  $('menu').classList.add('hidden')
-  $('menuBtn').setAttribute('aria-expanded', 'false')
-}
-$('menuBtn').onclick = (e) => {
-  e.stopPropagation()
-  const open = $('menu').classList.toggle('hidden') === false
-  $('menuBtn').setAttribute('aria-expanded', String(open))
-}
-document.addEventListener('click', (e) => {
-  if (!$('menu').contains(e.target)) closeMenu()
-})
-document.addEventListener('keydown', (e) => e.key === 'Escape' && closeMenu())
+$('avatarBtn').onclick = () => openTab(hub.SITE_URL)
 document.querySelectorAll('[data-open="usage"]').forEach((b) => (b.onclick = () => openTab(hub.accountUrl('usage'))))
 $('disconnectBtn').onclick = () => signedOut('Signed out. To also remove this device from your account, visit layergrab.com/account/connect.')
 

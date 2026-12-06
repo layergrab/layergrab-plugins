@@ -26,6 +26,9 @@ const status = (text, sub, pct) => post({ type: 'status', text, sub: sub || '', 
 const safeMessage = (e) => hub.redact((e && e.message) || String(e))
 
 const readKey = async () => (await figma.clientStorage.getAsync(KEY_STORAGE)) || ''
+// One layer | All layers: the panel's last choice (the UI iframe's own storage does not persist between runs)
+const MODE_STORAGE = 'layergrab-mode'
+figma.clientStorage.getAsync(MODE_STORAGE).then((mode) => mode && post({ type: 'mode', mode }), () => {})
 
 async function signedOut(note) {
   await figma.clientStorage.deleteAsync(KEY_STORAGE)
@@ -91,6 +94,7 @@ figma.ui.onmessage = async (msg) => {
   else if (msg.type === 'cancel-connect') {
     if (connectSignal) connectSignal.aborted = true
   } else if (msg.type === 'open') figma.openExternal(msg.url)
+  else if (msg.type === 'save-mode') figma.clientStorage.setAsync(MODE_STORAGE, msg.mode).catch(() => {})
   else if (msg.type === 'disconnect') signedOut('Signed out. To also remove this device from your account, visit layergrab.com/account/connect.')
   else if (msg.type === 'refresh') showAccount()
   else if (msg.type === 'buy') buy()
@@ -122,7 +126,12 @@ figma.ui.onmessage = async (msg) => {
     locked = null
     splitSignal = { aborted: false }
     try {
-      await split(msg.hint || '', splitSignal)
+      if (msg.mode === 'one' && hub.isAllLayersRequest(msg.hint)) {
+        post({ type: 'failed', text: 'One layer splits one element', sub: 'Name a single element (for example, "the logo"), or switch to All layers.' })
+        return
+      }
+      // One layer: only the named element comes off, over the filled background (the same sentence as Photoshop)
+      await split(msg.mode === 'one' ? hub.oneLayerHint(msg.hint) : msg.hint || '', splitSignal)
     } catch (e) {
       const cancelled = e instanceof hub.CancelledError
       if (hub.isDisconnected(e)) return signedOut('You were signed out from layergrab.com. Log in again to keep splitting.')
@@ -158,22 +167,34 @@ async function split(hint, signal) {
 
   status('Reading the image…', `"${node.name}", ${Math.round(width)} × ${Math.round(height)}`, 3)
   const scale = Math.max(0.1, uploadScale(width, height, { maxEdge: MAX_UPLOAD_EDGE, maxUp: 2 }))
+  const outW = Math.max(1, Math.round(width * scale))
+  const outH = Math.max(1, Math.round(height * scale))
+  if (Math.min(outW, outH) < 200) {
+    post({ type: 'failed', text: 'Image is too narrow', sub: 'Each side needs to be at least 200 px to split.' })
+    return
+  }
   // WIDTH rather than SCALE: a tiny frame can need more than the largest scale factor export accepts.
-  const png = await node.exportAsync({ format: 'PNG', constraint: { type: 'WIDTH', value: Math.max(1, Math.round(width * scale)) } })
+  let bytes = await node.exportAsync({ format: 'PNG', constraint: { type: 'WIDTH', value: outW } })
+  let mime = 'image/png'
+  // Large 2x PNG frames (2–6 MB) slow upload and upstream processing; re-exporting as JPG cuts size ~8x.
+  if (bytes.length > 2 * 1024 * 1024) {
+    bytes = await node.exportAsync({ format: 'JPG', constraint: { type: 'WIDTH', value: outW } })
+    mime = 'image/jpeg'
+  }
   check()
 
   const result = await hub.split({
     key,
-    bytes: png,
-    mime: 'image/png',
+    bytes,
+    mime,
     filename: node.name,
     hint,
     signal,
     onStatus: ({ phase, elapsedMs }) => {
-      const s = Math.round(elapsedMs / 1000)
+      const t = hub.formatElapsed(elapsedMs)
       if (phase === 'uploading') status('Uploading…', 'Sending the image to LayerGrab', 8)
-      else if (phase === 'queued') status(`Waiting for the AI model… ${s}s`, 'Usually about a minute in total. You can keep working in Figma.', 12)
-      else status(`Splitting into layers… ${s}s`, 'Usually about a minute. You can keep working in Figma.', 15 + 55 * Math.min(1, elapsedMs / 90000))
+      else if (phase === 'queued') status(`Waiting for the AI model… ${t}`, hub.waitNote(elapsedMs, 'Usually about a minute in total. You can keep working in Figma.'), 12)
+      else status(`Splitting into layers… ${t}`, hub.waitNote(elapsedMs, 'Usually about a minute. You can keep working in Figma.'), 15 + 55 * Math.min(1, elapsedMs / 90000))
     },
   })
   check()
@@ -271,11 +292,8 @@ async function place(result, node, width, height, check) {
   group.name = 'LayerGrab'
   figma.currentPage.selection = [group]
 
-  post({
-    type: 'done',
-    text: `Done — ${nodes.length} layers`,
-    sub: `Added as the "LayerGrab" group above your image${result.charged ? `, ${result.charged} credits used` : ''}. Hide the group to compare with the original.`,
-  })
+  // One line, like the Photoshop panel
+  post({ type: 'done', text: `Done — ${nodes.length} layers added${result.charged ? `, ${result.charged} credits used` : ''}.` })
 }
 
 showAccount()

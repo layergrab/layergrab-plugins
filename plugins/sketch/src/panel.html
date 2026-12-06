@@ -1,0 +1,326 @@
+<!doctype html>
+<html class="lg-sketch">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LayerGrab</title>
+<script>window.LG_SKETCH = true</script>
+<style>
+  html.lg-sketch {
+    color-scheme: light dark;
+    --figma-color-bg: #ffffff; --figma-color-bg-secondary: #f2f2f2; --figma-color-bg-brand-tertiary: #eeebff;
+    --figma-color-text: #111111; --figma-color-text-secondary: #666666; --figma-color-text-tertiary: #999999; --figma-color-text-danger: #d92d20;
+    --figma-color-border: #dddddd; --figma-color-border-strong: #b3b3b3;
+  }
+  @media (prefers-color-scheme: dark) {
+    html.lg-sketch {
+      --figma-color-bg: #2c2c2c; --figma-color-bg-secondary: #383838; --figma-color-bg-brand-tertiary: #3a3466;
+      --figma-color-text: #f2f2f2; --figma-color-text-secondary: #b3b3b3; --figma-color-text-tertiary: #8c8c8c; --figma-color-text-danger: #ff6b6b;
+      --figma-color-border: #444444; --figma-color-border-strong: #5c5c5c;
+    }
+    html.lg-sketch button.link.brand { color: #a99dff; }
+    html.lg-sketch button.link.brand:hover { color: #c7bfff; }
+  }
+</style>
+</head>
+<body>
+<style>
+  :root { color-scheme: light dark; --brand: #533afd; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font: 12px/1.45 Inter, -apple-system, system-ui, sans-serif;
+    color: var(--figma-color-text, #111);
+    background: var(--figma-color-bg, #fff);
+  }
+  h1 { font-size: 13px; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: var(--figma-color-text-secondary, #666); }
+  input {
+    width: 100%; box-sizing: border-box; padding: 7px 8px; margin-bottom: 10px;
+    border: 1px solid var(--figma-color-border, #ddd); border-radius: 6px;
+    background: var(--figma-color-bg, #fff); color: inherit; font: inherit;
+  }
+  .hint-box { margin-bottom: 8px; }
+  .hint-label { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; font-size: 12px; margin-bottom: 6px; color: var(--figma-color-text, #111); }
+  .hint-label span { font-weight: 400; font-size: 11px; color: var(--figma-color-text-secondary, #666); }
+  textarea {
+    display: block; width: 100%; box-sizing: border-box; resize: vertical; min-height: 72px;
+    padding: 9px 10px; border-radius: 8px; font: 13px/1.45 Inter, -apple-system, system-ui, sans-serif; color: inherit;
+    background: var(--figma-color-bg-secondary, #f5f5f5);
+    border: 1px solid var(--figma-color-border-strong, #b3b3b3);
+  }
+  textarea::placeholder { color: var(--figma-color-text-secondary, #666); opacity: 1; }
+  textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 2px rgba(83, 58, 253, 0.35); background: var(--figma-color-bg, #fff); }
+  .hint-foot { text-align: right; font-size: 10px; color: var(--figma-color-text-tertiary, #999); margin-top: 3px; }
+  button {
+    border: 0; border-radius: 6px; padding: 8px 12px; font: inherit; font-weight: 600; cursor: pointer;
+    background: var(--brand); color: #fff;
+  }
+  button.secondary { background: var(--figma-color-bg-secondary, #eee); color: var(--figma-color-text, #111); }
+  button.link { background: none; color: var(--figma-color-text-secondary, #666); padding: 4px 0; font-weight: 500; }
+  button.link:hover { color: var(--figma-color-text, #111); }
+  button.wide { width: 100%; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.google { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #dadce0; font-weight: 500; }
+  button.google:hover { background: #f8faff; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+  .between { justify-content: space-between; }
+  .hidden { display: none !important; }
+  .center { text-align: center; }
+  .status { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+  .spinner {
+    flex: none; width: 20px; height: 20px; border-radius: 50%;
+    border: 2px solid var(--figma-color-border, #ddd); border-top-color: var(--brand);
+    animation: spin 0.8s linear infinite;
+  }
+  .spinner.big { width: 28px; height: 28px; margin: 4px auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .bar { height: 4px; border-radius: 2px; background: var(--figma-color-bg-secondary, #eee); margin-bottom: 14px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--brand); transition: width 0.4s; }
+  .error h1 { color: var(--figma-color-text-danger, #e03e2d); }
+  .note { font-size: 11px; margin-top: 10px; }
+  .msg { font-size: 11px; padding: 8px 10px; border-radius: 6px; background: var(--figma-color-bg-secondary, #f3f3f3); color: var(--figma-color-text, #111); margin-bottom: 12px; }
+  .msg.bad { color: var(--figma-color-text-danger, #e03e2d); }
+  .account { display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 8px; background: var(--figma-color-bg-secondary, #f5f5f5); margin-bottom: 14px; }
+  .avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; overflow: hidden; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .who { min-width: 0; flex: 1; }
+  .who b, .who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who span { color: var(--figma-color-text-secondary, #666); font-size: 11px; }
+  .credits { display: flex; justify-content: space-between; align-items: center; margin: -6px 0 14px; font-size: 11px; color: var(--figma-color-text-secondary, #666); }
+  .credits b { color: var(--figma-color-text, #111); }
+  .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .top .avatar { cursor: pointer; }
+  .credit-line { font-size: 12px; font-weight: 600; color: var(--figma-color-text, #111); }
+  .seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--figma-color-bg-secondary, #f0f0f0); }
+  .seg button { flex: 1; padding: 6px 0; border-radius: 6px; background: none; color: var(--figma-color-text, #111); }
+  .seg button.on { background: var(--brand); color: #fff; }
+  .mode-note { font-size: 11px; margin: 6px 0 10px; }
+  #hint { min-height: 96px; }
+  /* Same shapes as the Photoshop panel: pill buttons, the status and errors inline under Split. */
+  #ready button.wide { height: 32px; border-radius: 16px; padding: 0 12px; margin-top: 10px; }
+  #ready .bar { margin: 12px 0 0; }
+  .status-line { margin: 10px 0 0; color: var(--figma-color-text, #111); }
+  .status-line small { display: block; margin-top: 2px; font-size: 11px; color: var(--figma-color-text-secondary, #666); }
+  .error-line { margin: 10px 0 0; color: var(--figma-color-text-danger, #e03e2d); }
+  /* Buy credits and Sign out sit at the bottom of the panel, like the Photoshop one. */
+  #ready:not(.hidden) { display: flex; flex-direction: column; min-height: calc(100vh - 32px); }
+  .foot { margin-top: auto; padding-top: 16px; }
+  /* Text-only button in the primary colour; a lighter tint of it on Figma's dark theme so it stays readable. */
+  button.link.brand { color: var(--brand); font-weight: 600; }
+  button.link.brand:hover { color: #4228e6; }
+  .figma-dark button.link.brand { color: #a99dff; }
+  .figma-dark button.link.brand:hover { color: #c7bfff; }
+  .code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px; background: var(--figma-color-bg-secondary, #eee); color: var(--figma-color-text, #111); }
+</style>
+
+<!-- Loading -->
+<section id="loading" class="center"><div class="spinner big"></div><p>Loading…</p></section>
+
+<!-- Not connected -->
+<section id="signedOut" class="hidden">
+  <h1>Split images into layers</h1>
+  <p>Every element on its own layer, with the background filled in.</p>
+  <div id="signedOutNote" class="msg hidden"></div>
+  <button class="wide google" id="connectBtn"><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg> Log in with Google</button>
+  <p class="note center">Your first One layer split is free.</p>
+</section>
+
+<!-- Waiting for approval in the browser -->
+<section id="connecting" class="hidden center">
+  <div class="spinner big"></div>
+  <h1>Approve in your browser</h1>
+  <p>We opened layergrab.com. Sign in with Google if asked, then click <b>Approve</b>. This panel continues on its own.</p>
+  <p class="note">Code <span class="code" id="code">····-····</span> · expires in <span id="left">10:00</span></p>
+  <div class="row" style="justify-content:center">
+    <button class="secondary" id="reopenBtn">Open the page again</button>
+    <button class="secondary" id="cancelConnectBtn">Cancel</button>
+  </div>
+</section>
+
+<!-- Connected: avatar and balance on top, the mode switch, the box and Split; Buy credits and Sign out at the bottom. -->
+<section id="ready" class="hidden">
+  <div class="top">
+    <div class="avatar" id="avatar" role="link" tabindex="0" title="Open layergrab.com"></div>
+    <span class="credit-line" id="creditLine"></span>
+  </div>
+  <div id="readyNote" class="msg hidden"></div>
+  <div class="seg" role="radiogroup" aria-label="Split mode">
+    <button type="button" role="radio" id="modeOne" class="on" aria-checked="true">One layer</button>
+    <button type="button" role="radio" id="modeAll" aria-checked="false">All layers</button>
+  </div>
+  <p class="mode-note" id="modeNote">Only the element you describe comes off, with the gap behind it filled in.</p>
+  <div class="hint-box">
+    <textarea id="hint" rows="4" maxlength="500" placeholder="Just describe what element you want to split" aria-label="What to split"></textarea>
+  </div>
+  <button class="wide" id="splitBtn">Split into Layers</button>
+  <button class="wide hidden" id="unlockBtn">Unlock</button>
+  <div class="bar hidden" id="bar"><div id="barFill"></div></div>
+  <p class="status-line hidden" id="statusLine"></p>
+  <p class="error-line hidden" id="errorLine"></p>
+  <button class="wide secondary hidden" id="cancelBtn">Cancel</button>
+  <div class="row between foot">
+    <button class="link brand" id="buyBtn">Buy credits</button>
+    <button class="link" id="disconnectBtn">Sign out</button>
+  </div>
+</section>
+
+<script>
+  const $ = (id) => document.getElementById(id)
+  // This panel is shared: Figma shows it as the plugin UI, and the Sketch plugin shows the same file in its web view
+  // panel (scripts/sync-sketch-ui.mjs copies it with LG_SKETCH set), so the two look the same as the Photoshop panel.
+  const SKETCH = Boolean(window.LG_SKETCH)
+  const send = SKETCH ? (msg) => window.postMessage('lg', msg) : (msg) => parent.postMessage({ pluginMessage: msg }, '*')
+  const SCREENS = ['loading', 'signedOut', 'connecting', 'ready']
+  let current = 'loading'
+  const show = (id) => { current = id; SCREENS.forEach((s) => $(s).classList.toggle('hidden', s !== id)) }
+  const SITE = 'https://layergrab.com'
+  let connectUrl = ''
+
+  function note(el, text, bad) {
+    $(el).textContent = text || ''
+    $(el).classList.toggle('hidden', !text)
+    $(el).classList.toggle('bad', Boolean(bad))
+  }
+
+  // The photo replaces the initial once it has loaded; hovering shows which account this is.
+  let avatarSrc = ''
+  function renderAccount(a) {
+    if (!a) return
+    $('avatar').title = a.email ? `${a.email} · open layergrab.com` : 'Open layergrab.com'
+    if (a.avatarUrl !== avatarSrc || !a.avatarUrl) {
+      avatarSrc = a.avatarUrl || ''
+      $('avatar').textContent = (a.name || a.email || '?').trim().charAt(0).toUpperCase()
+      if (a.avatarUrl) {
+        const img = new Image()
+        img.referrerPolicy = 'no-referrer'
+        img.alt = ''
+        img.onload = () => { $('avatar').textContent = ''; $('avatar').appendChild(img) }
+        img.src = a.avatarUrl
+      }
+    }
+    $('creditLine').textContent = a.credits.toLocaleString('en-US') + ' credits'
+  }
+
+  // One layer | All layers (owner 2026-11-13, the same switch as the Photoshop panel). One layer: the box names the one
+  // element to split out and the plugin asks for only that (packages/core/hub.js oneLayerHint); All layers: the whole
+  // image, the box an optional instruction. The note says what each mode does, so the added rule is never hidden.
+  const ONE_LAYER_DEFAULT = 'The main subject'
+  const MODES = {
+    one: { note: 'Only the element you describe comes off, with the gap behind it filled in.', placeholder: 'Just describe what element you want to split' },
+    all: { note: 'Every element goes on its own layer.', placeholder: 'Optional: what to separate. Leave empty to split everything.' },
+  }
+  let mode = 'one'
+  function setMode(next) {
+    mode = MODES[next] ? next : 'one'
+    $('modeOne').classList.toggle('on', mode === 'one')
+    $('modeAll').classList.toggle('on', mode === 'all')
+    $('modeOne').setAttribute('aria-checked', String(mode === 'one'))
+    $('modeAll').setAttribute('aria-checked', String(mode === 'all'))
+    $('modeNote').textContent = MODES[mode].note
+    $('hint').placeholder = MODES[mode].placeholder
+    if (mode === 'one' && !$('hint').value.trim()) $('hint').value = ONE_LAYER_DEFAULT
+    else if (mode === 'all' && $('hint').value.trim() === ONE_LAYER_DEFAULT) $('hint').value = ''
+    send({ type: 'save-mode', mode })
+  }
+  $('hint').value = ONE_LAYER_DEFAULT
+
+  // Like the Photoshop panel, a split runs inside this one panel: under Split the bar, the current step with its
+  // seconds, and Cancel while it runs; one line of result, or an error, once it ends.
+  function setStatus(text, sub) {
+    const el = $('statusLine')
+    el.textContent = text || ''
+    if (sub) {
+      const small = document.createElement('small')
+      small.textContent = sub
+      el.appendChild(small)
+    }
+    el.classList.toggle('hidden', !text)
+  }
+  function setError(text) {
+    $('errorLine').textContent = text || ''
+    $('errorLine').classList.toggle('hidden', !text)
+  }
+  function working() {
+    setError('')
+    setStatus('Starting…')
+    $('barFill').style.width = '0'
+    ;['bar', 'cancelBtn'].forEach((id) => $(id).classList.remove('hidden'))
+    $('unlockBtn').classList.add('hidden')
+    $('splitBtn').disabled = true
+  }
+  // unlockLabel: a locked result (docs/08) can still be unlocked from here.
+  function finished({ status, error, outOfCredits, unlockLabel }) {
+    ;['bar', 'cancelBtn'].forEach((id) => $(id).classList.add('hidden'))
+    $('splitBtn').disabled = false
+    setStatus(status || '')
+    setError(error || '')
+    $('unlockBtn').classList.toggle('hidden', !unlockLabel)
+    if (unlockLabel) $('unlockBtn').textContent = unlockLabel
+    if (outOfCredits) note('readyNote', 'Click Buy credits to top up on layergrab.com.')
+  }
+
+  const mmss = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+
+  $('connectBtn').onclick = () => { note('signedOutNote', ''); $('connectBtn').disabled = true; send({ type: 'connect' }) }
+  $('reopenBtn').onclick = () => connectUrl && send({ type: 'open', url: connectUrl })
+  $('cancelConnectBtn').onclick = () => send({ type: 'cancel-connect' })
+  $('modeOne').onclick = () => setMode('one')
+  $('modeAll').onclick = () => setMode('all')
+  $('splitBtn').onclick = () => {
+    if (mode === 'one' && !$('hint').value.trim()) {
+      note('readyNote', 'Describe the element you want, for example "the red badge" or "the girl".', true)
+      $('hint').focus()
+      return
+    }
+    note('readyNote', '')
+    working()
+    send({ type: 'split', hint: $('hint').value, mode })
+  }
+  const openSite = () => send({ type: 'open', url: SITE })
+  $('avatar').onclick = openSite
+  $('avatar').onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') openSite() }
+  $('cancelBtn').onclick = () => send({ type: 'cancel' })
+  $('buyBtn').onclick = () => send({ type: 'buy' })
+  $('unlockBtn').onclick = () => { working(); send({ type: 'unlock' }) }
+  $('disconnectBtn').onclick = () => send({ type: 'disconnect' })
+
+  onmessage = (e) => e.data && e.data.pluginMessage && receive(e.data.pluginMessage)
+  window.lgReceive = (m) => m && receive(m)
+  function receive(m) {
+    if (m.type === 'signed-out') {
+      $('connectBtn').disabled = false
+      note('signedOutNote', m.note, /expired|trouble|reach|wrong/i.test(m.note || ''))
+      show('signedOut')
+    } else if (m.type === 'connecting') {
+      connectUrl = m.url
+      $('code').textContent = m.code
+      $('left').textContent = mmss(m.msLeft)
+      show('connecting')
+    } else if (m.type === 'connect-tick') {
+      $('left').textContent = mmss(m.msLeft)
+    } else if (m.type === 'mode') {
+      // the saved choice from figma.clientStorage, sent once at start (the panel's own storage does not persist)
+      if (m.mode && m.mode !== mode) setMode(m.mode)
+    } else if (m.type === 'ready') {
+      renderAccount(m.account)
+      note('readyNote', m.error || m.note || '', Boolean(m.error))
+      show('ready')
+    } else if (m.type === 'purchase-waiting') {
+      note('readyNote', 'Finish buying on layergrab.com. Your new balance shows up here on its own.')
+    } else if (m.type === 'purchase-stopped') {
+      note('readyNote', '')
+    } else if (m.type === 'status') {
+      setStatus(m.text, m.sub)
+      if (typeof m.pct === 'number') $('barFill').style.width = `${Math.round(m.pct)}%`
+    } else if (m.type === 'done') finished({ status: m.text })
+    else if (m.type === 'locked') finished({ status: m.sub, unlockLabel: m.unlockLabel })
+    else if (m.type === 'failed') {
+      const cancelled = /^Cancelled/.test(m.text || '')
+      finished(cancelled ? { status: `${m.text}. ${m.sub || ''}`.trim() } : { error: m.sub || m.text, outOfCredits: m.outOfCredits, unlockLabel: m.canUnlock && m.unlockLabel })
+    }
+  }
+</script>
+
+</body>
+</html>

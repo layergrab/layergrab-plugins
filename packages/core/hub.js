@@ -20,7 +20,17 @@ const SITE_URL = 'https://layergrab.com'
 const APP_KEY = 'pk_live_1qPK4Oe2B4vVUKhMtbNWFVsG7ALBFngLR'
 
 const POLL_MS = 3000
-const MAX_SPLIT_MS = 8 * 60 * 1000
+// The runner gives the model up to 6 minutes per attempt and the hub allows 2 attempts
+// (jobs.types max_attempts), so a slow split can still succeed about 12.5 minutes after it
+// started. An 8-minute ceiling let a customer be charged for a split the plugin had already
+// reported as failed (2026-11-01, docs/16). At the ceiling the job is cancelled, which
+// releases its credits, so the user is never charged for a split they were told failed.
+const MAX_SPLIT_MS = 14 * 60 * 1000
+// Past this, "usually about a minute" is no longer true; platforms switch to SLOW_NOTE.
+const SLOW_AFTER_MS = 2 * 60 * 1000
+const SLOW_NOTE = 'The AI model is slower than usual right now. You can keep waiting or cancel; credits are only taken if the split finishes.'
+const TIMED_OUT = 'The AI model is much slower than usual right now, so the split was stopped. No credits were taken. Try again in a few minutes.'
+const TIMED_OUT_UNSURE = 'The split is taking much longer than usual. If it finishes, it will be at layergrab.com/account/usage; credits are only taken for a finished split.'
 const CREDITS_PER_LAYER = { premium: 8, basic: 10 }
 
 // ---------- errors ----------
@@ -41,6 +51,9 @@ const MESSAGES = {
 const JOB_ERRORS = {
   upstream_error: 'The AI model could not split this image.',
   invalid_input: 'This image could not be used. Try one with clear, separate elements.',
+  content_filtered: 'The content filter refused this image, so it was not split.',
+  image_too_small: 'This image is too small to split. Each side needs to be at least 200 px, and at least 512 × 512 pixels overall.',
+  too_complex: 'This image is too complex for the model to split. Crop it to the part you need, or ask for only a few elements.',
   timeout: 'The split took too long and was stopped. Your credits were returned.',
   queue_timeout: 'The service was too busy to start your split. Try again in a few minutes.',
 }
@@ -227,6 +240,47 @@ async function waitForPurchase(key, before, opts) {
 
 // ---------- links ----------
 
+/**
+ * "One layer" mode (owner 2026-11-13): the user names one element and only that
+ * element comes off, over the filled background (2 layers). The sentence follows
+ * the "only the text" rule tested on the web (apps/web/lib/tool/hint-preset.ts,
+ * TEXT_ONLY_HINT): short, and without the word "background", which made the
+ * model refuse or add a layer. Verbs and "only" the user typed themselves are
+ * dropped so the sentence stays natural. Returns '' when nothing was typed.
+ */
+const ONE_LAYER_DEFAULT = 'The main subject'
+
+const ALL_LAYERS_PREFIX = /^(?:(?:please|pls)\s+)?(?:(?:separate|extract|split|cut\s+out|isolate|pull\s+out|remove|keep|get|give\s+me|separa|separar|extraer|extrair|раздели(?:ть)?|отдели(?:ть)?)\s+)*(?:(?:only|just)\s+)?/iu
+const ALL_LAYERS_PATTERNS = [
+  /^(?:all|everything|every\s+(?:single\s+)?(?:layer|element|item|object|part|thing)|all\s+(?:of\s+)?(?:them|it|(?:the\s+)?(?:layers?|elements?|items?|objects?|parts?|things?))|(?:the\s+)?(?:whole|full|entire)\s+(?:image|picture|photo|design|poster|graphic|thing))$/i,
+  /^(?:todo|todos|todas|tudo|todos\s+(?:os|los)\s+(?:elementos?|camadas?|capas?|itens?|objetos?)|todas\s+(?:as|las)\s+(?:camadas?|capas?|partes?)|(?:a|la)\s+image[mn]\s+(?:toda|completa|entera|inteira))$/i,
+  /^(?:(?:拆分|拆出|分离|分離|提取|抠出|摳出)?(?:全部|所有|全圖|全图|整張圖?|整张图?|全部的?(?:圖層|图层|元素)|所有的?(?:圖層|图层|元素))|(?:すべて|全て|全レイヤー|すべての?(?:レイヤー|要素|パーツ)|全ての?(?:レイヤー|要素|パーツ)|画像全体)(?:を?(?:分割|分離|抽出)(?:して)?)?)$/u,
+  /^(?:전체|모두|전부|모든\s*(?:레이어|요소|부분)?|이미지\s*전체)(?:\s*(?:분리|추출)(?:해\s*줘|해줘)?)?$/u,
+  /^(?:вс[её]|все\s+(?:слои|элементы|части|объекты)|вс[её]\s+изображение)$/iu,
+]
+
+/** True when the user typed a generic "all layers / everything" request into the One layer box. */
+function isAllLayersRequest(text) {
+  const cleaned = String(text || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[.。!！?？,，;；:：\s]+$/u, '')
+    .replace(ALL_LAYERS_PREFIX, '')
+    .trim()
+  if (!cleaned) return false
+  return ALL_LAYERS_PATTERNS.some((re) => re.test(cleaned))
+}
+
+function oneLayerHint(text) {
+  const t = String(text || '')
+    .trim()
+    .replace(/[.\s]+$/, '')
+    .replace(/^(please\s+)?(separate|extract|split|cut\s+out|isolate|pull\s+out|keep)\s+/i, '')
+    .replace(/^only\s+/i, '')
+    .trim()
+  return t ? `Separate only ${t} onto one single layer, without splitting it into parts. Leave everything else where it is.` : ''
+}
+
 const connectUrl = (userCode) => `${SITE_URL}/account/connect?code=${encodeURIComponent(userCode)}`
 /** `source` names the plugin (figma, photoshop, sketch, chrome) so the site can say "go back to Figma". */
 const pricingUrl = (source) => `${SITE_URL}/pricing?from=${encodeURIComponent(source)}`
@@ -266,7 +320,8 @@ async function split(o) {
 
   status('queued')
   const prompt = String(o.hint || '').trim().slice(0, 500)
-  const job = await runJob(o, 'layer.split', prompt ? { file_id: up.file_id, prompt } : { file_id: up.file_id }, status, started)
+  const input = prompt ? { file_id: up.file_id, prompt } : { file_id: up.file_id }
+  const job = await runSplit(o, input, status, started)
   if (job.status !== 'succeeded') {
     const code = job.error && job.error.code
     throw new Error(JOB_ERRORS[code] || 'The split failed. Your credits were returned.')
@@ -299,12 +354,25 @@ async function unlock(o) {
   return { ...jobToResult(job), jobId: o.result.jobId }
 }
 
+// Every account's first split is free and delivered in full (owner 2026-10-10). The hub allows it once;
+// after that (or while it is still running) it refuses, and the split runs on credits.
+const FREE_SPLIT_FALLBACK = ['jobs.limit_reached', 'jobs.too_many_active', 'jobs.unknown_type']
+
+async function runSplit(o, input, status, started) {
+  try {
+    return await runJob(o, 'layer.split.free', input, status, started)
+  } catch (e) {
+    if (!(e instanceof HubError) || FREE_SPLIT_FALLBACK.indexOf(e.code) < 0) throw e
+  }
+  return runJob(o, 'layer.split', input, status, started)
+}
+
 /** Create a job and poll it to the end; cancelling stops it so its held credits are released. */
 async function runJob(o, type, input, status, started) {
   let job = await request('/jobs', { method: 'POST', key: o.key, signal: o.signal, idempotencyKey: newId(), body: { type, input } })
   try {
     while (job.status === 'queued' || job.status === 'running') {
-      if (Date.now() - started > MAX_SPLIT_MS) throw new Error('The split is taking much longer than usual. Check layergrab.com/account/usage for the result later.')
+      if (Date.now() - started > MAX_SPLIT_MS) return await giveUp(o, job)
       await sleep(POLL_MS, o.signal)
       try {
         job = await request(`/jobs/${job.id}`, { key: o.key, signal: o.signal })
@@ -322,6 +390,38 @@ async function runJob(o, type, input, status, started) {
   if (job.status === 'canceled') throw new CancelledError()
   return job
 }
+
+/**
+ * Past MAX_SPLIT_MS: cancel the job so it cannot be charged after the user is told it failed.
+ * The cancel answer is the job as it is now, so a split that finished in the meantime is
+ * delivered instead (re-read, because the cancel answer carries no file urls).
+ */
+async function giveUp(o, job) {
+  let now
+  try {
+    now = await request(`/jobs/${job.id}/cancel`, { method: 'POST', key: o.key, signal: o.signal })
+  } catch (e) {
+    if (e instanceof CancelledError) throw e
+    throw new Error(TIMED_OUT_UNSURE)
+  }
+  if (now.status === 'failed') return now // split() explains the failure
+  if (now.status !== 'succeeded') throw new Error(TIMED_OUT)
+  try {
+    return await request(`/jobs/${job.id}`, { key: o.key, signal: o.signal })
+  } catch (e) {
+    if (e instanceof CancelledError) throw e
+    throw new Error('The split finished, but its layers could not be loaded here. Open layergrab.com/account/usage to get them.')
+  }
+}
+
+/** "45s", then "3m 05s": a slow split's wait reads better in minutes. */
+function formatElapsed(ms) {
+  const s = Math.max(0, Math.round(ms / 1000))
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
+}
+
+/** The note under the waiting status: the platform's usual one, or SLOW_NOTE once the model is slow. */
+const waitNote = (elapsedMs, usual) => (elapsedMs > SLOW_AFTER_MS ? SLOW_NOTE : usual)
 
 async function defaultPut(url, headers, bytes, signal) {
   let res
@@ -411,6 +511,19 @@ function base64ToBytes(input) {
   return out.subarray(0, o)
 }
 
+/**
+ * 'image/png' or 'image/jpeg' when the first bytes say so, otherwise null. A file's type only follows its extension,
+ * so a WebP saved as "x.png" claims to be PNG; sent as is, the hub reads the content and quarantines it
+ * (mime_not_allowed:image/webp, 2026-11-12). Anything that is not really PNG or JPEG must be redrawn first.
+ * @param {Uint8Array} head  the first bytes of the file (8 are enough)
+ */
+function uploadTypeOf(head) {
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+  if (head.length >= png.length && png.every((b, i) => head[i] === b)) return 'image/png'
+  if (head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'image/jpeg'
+  return null
+}
+
 /** "about 111 layers" from a balance. */
 const layersFor = (account) => Math.floor(account.credits / account.creditsPerLayer)
 
@@ -430,9 +543,17 @@ module.exports = {
   waitForPurchase,
   split,
   jobToResult,
+  formatElapsed,
+  waitNote,
+  SLOW_AFTER_MS,
+  MAX_SPLIT_MS,
   connectUrl,
   pricingUrl,
+  oneLayerHint,
+  ONE_LAYER_DEFAULT,
+  isAllLayersRequest,
   accountUrl,
   base64ToBytes,
   layersFor,
+  uploadTypeOf,
 }

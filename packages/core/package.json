@@ -1,7 +1,6 @@
 {
   "name": "@layergrab/core",
   "private": true,
-  "license": "MIT",
   "version": "0.1.0",
   "packageManager": "pnpm@10.12.1",
   "description": "Shared by all LayerGrab plugins: apimodels.app client, layout math, image decode/resize.",
