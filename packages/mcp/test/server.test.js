@@ -26,7 +26,7 @@ test('initialize, ping, and tools/list follow MCP JSON-RPC 2.0', async () => {
     params: { protocolVersion: '2024-11-05' },
   })
   assert.equal(init.result.protocolVersion, '2024-11-05')
-  assert.equal(init.result.serverInfo.name, '@layergrab/mcp')
+  assert.equal(init.result.serverInfo.name, 'layergrab-mcp')
 
   // Notification returns null
   const notif = await handleMessage({ jsonrpc: '2.0', method: 'notifications/initialized' })

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.layergrab/mcp",
+  "title": "LayerGrab — Image to Layers",
+  "description": "Split flat PNG/JPG images into up to 16 named transparent layers over an inpainted background.",
+  "version": "0.1.1",
+  "websiteUrl": "https://layergrab.com/ai-info",
+  "icons": [
+    {
+      "src": "https://layergrab.com/brand/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/layergrab/layergrab-plugins",
+    "source": "github",
+    "id": "1395077634",
+    "subfolder": "packages/mcp"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "layergrab-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://layergrab.com/api/mcp"
+    }
+  ]
+}

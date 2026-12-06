@@ -6,7 +6,7 @@ const path = require('node:path')
 const hub = require('../lib/hub')
 
 const SERVER_INFO = {
-  name: '@layergrab/mcp',
+  name: 'layergrab-mcp',
   version: '0.1.0',
 }
 

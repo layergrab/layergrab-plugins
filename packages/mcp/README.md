@@ -1,4 +1,4 @@
-# @layergrab/mcp
+# layergrab-mcp
 
 Official **Model Context Protocol (MCP)** server for [LayerGrab](https://layergrab.com) — an AI image layer separation tool that splits flat PNG/JPG images into up to 16 English-named transparent PNG layers over an inpainted filled background, or pulls out a single named element (`One layer` mode).
 
@@ -17,14 +17,14 @@ Official **Model Context Protocol (MCP)** server for [LayerGrab](https://layergr
 
 ## Quick Setup (Claude Desktop / Cursor / Windsurf)
 
-Requires **Node.js 20+**. Add `@layergrab/mcp` to your MCP client configuration:
+Requires **Node.js 20+**. Add `layergrab-mcp` to your MCP client configuration:
 
 ```json
 {
   "mcpServers": {
     "layergrab": {
       "command": "npx",
-      "args": ["-y", "@layergrab/mcp"]
+      "args": ["-y", "layergrab-mcp"]
     }
   }
 }
