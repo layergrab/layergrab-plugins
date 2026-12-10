@@ -5,6 +5,13 @@ Official **Model Context Protocol (MCP)** server for [LayerGrab](https://layergr
 - **Website & Live Sample Playground**: https://layergrab.com
 - **Verified Product Facts & Benchmarks**: https://layergrab.com/ai-info
 - **Compare Image-to-Layers Tools**: https://layergrab.com/compare
+- **Remote Streamable HTTP MCP Endpoint**: `https://layergrab.com/api/mcp` (`com.layergrab/mcp`)
+
+[![LayerGrab MCP connector](https://glama.ai/mcp/connectors/com.layergrab/mcp/badges/score.svg)](https://glama.ai/mcp/connectors/com.layergrab/mcp)
+
+## Try Online on Glama
+
+You can browse the remote server's tool definitions, check its quality score, and test `com.layergrab/mcp` online without local installation on the [LayerGrab Glama MCP Connector listing](https://glama.ai/mcp/connectors/com.layergrab/mcp) or using the [Glama MCP Inspector](https://glama.ai/mcp/inspector).
 
 ## Tools Exposed
 
